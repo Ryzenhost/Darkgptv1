@@ -1,0 +1,54 @@
+<%- include('partials/header', { title: 'Nests', activeNav: 'nests', contentHeader: '<h1>Nests<small>Manage Egg definitions and import Pterodactyl Egg JSON files.</small></h1><ol class="breadcrumb"><li><a href="/admin">Admin</a></li><li class="active">Nests</li></ol>' }) %>
+
+<div class="row">
+    <div class="col-xs-12">
+        <div class="box box-success">
+            <div class="box-header with-border"><h3 class="box-title">Import Egg JSON</h3></div>
+            <form id="eggImportForm" action="/admin/nests/import" method="POST" enctype="multipart/form-data">
+                <div class="box-body">
+                    <input type="hidden" name="_token" value="<%= csrfToken %>">
+                    <div class="form-group">
+                        <label for="eggFile">Pterodactyl Egg JSON file</label>
+                        <input id="eggFile" type="file" name="egg" class="form-control" accept=".json,application/json" required>
+                        <p class="help-block">Upload an exported Egg JSON file (maximum 5 MB).</p>
+                    </div>
+                    <div class="form-group">
+                        <label for="nestName">Nest name</label>
+                        <input id="nestName" type="text" name="nest_name" class="form-control" list="existingNests" placeholder="Imported Eggs">
+                        <datalist id="existingNests"><% for (const n of nests) { %><option value="<%= n.name %>"><% } %></datalist>
+                        <p class="help-block">Enter an existing Nest name or a new name.</p>
+                    </div>
+                </div>
+                <div class="box-footer"><button type="submit" class="btn btn-success"><i class="fa fa-upload"></i> Import Egg</button></div>
+            </form>
+        </div>
+        <div class="box box-primary">
+            <div class="box-header with-border"><h3 class="box-title">Configured Nests & Eggs</h3></div>
+            <div class="box-body table-responsive no-padding">
+                <table class="table table-hover"><tbody>
+                    <tr><th>ID</th><th>Nest</th><th>Egg Name</th><th>Software Type</th><th>Description</th></tr>
+                    <% for (const e of eggs) { %>
+                    <tr><td><code><%= e.id %></code></td><td><%= e.nest_name %></td><td><strong><%= e.name %></strong></td><td><code><%= e.software_type %></code></td><td><%= e.description %></td></tr>
+                    <% } %>
+                </tbody></table>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.getElementById('eggImportForm').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const token = document.querySelector('meta[name="_token"]')?.content || form.querySelector('[name="_token"]').value;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = 'Importing...';
+    try {
+        const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-CSRF-TOKEN': token } });
+        if (response.redirected) { window.location.href = response.url; return; }
+        if (!response.ok) throw new Error('Import failed (' + response.status + ').');
+        window.location.reload();
+    } catch (error) { alert(error.message); button.disabled = false; button.textContent = 'Import Egg'; }
+});
+</script>
+<%- include('partials/footer') %>

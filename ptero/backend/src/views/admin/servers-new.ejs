@@ -116,7 +116,7 @@
                         <label for="pEggId">Server Software (Egg)</label>
                         <select id="pEggId" name="egg_id" class="form-control">
                             <% for (const e of eggs) { %>
-                            <option value="<%= e.id %>" data-startup="<%= e.startup %>" data-software="<%= e.software_type %>"><%= e.name %></option>
+                            <option value="<%= e.id %>" data-startup="<%= e.startup %>" data-software="<%= e.software_type %>" data-nest="<%= e.nest_id %>"><%= e.name %></option>
                             <% } %>
                         </select>
                     </div>
@@ -125,7 +125,7 @@
                         <input type="text" id="pMinecraftVersion" name="minecraft_version" class="form-control" value="latest" placeholder="e.g. 1.21.4 or latest">
                     </div>
                     <div class="form-group">
-                        <label for="pJavaImage">Java Runtime Version</label>
+                        <label for="pJavaImage">Java Runtime Version (Minecraft only)</label>
                         <select id="pJavaImage" name="image" class="form-control">
                             <option value="java:auto">Auto-Detect for Minecraft Version</option>
                             <option value="java:26">Java 26 (Latest OpenJDK)</option>
@@ -168,6 +168,22 @@ document.addEventListener('DOMContentLoaded', function() {
     var eggSelect = document.getElementById('pEggId');
     var startupInput = document.getElementById('pStartup');
     var allocationSelect = document.getElementById('pAllocation');
+    var nestSelect = document.getElementById('pNestId');
+    function filterEggs() {
+        if (!eggSelect || !nestSelect) return;
+        var selectedNest = nestSelect.value;
+        var firstVisible = null;
+        Array.prototype.forEach.call(eggSelect.options, function (option) {
+            var visible = option.dataset.nest === selectedNest;
+            option.hidden = !visible;
+            option.disabled = !visible;
+            if (visible && !firstVisible) firstVisible = option;
+        });
+        if (firstVisible && (!eggSelect.selectedOptions.length || eggSelect.selectedOptions[0].disabled)) {
+            firstVisible.selected = true;
+        }
+        updateEggOptions();
+    }
     function updateEggOptions() {
         if (!eggSelect) return;
         var opt = eggSelect.options[eggSelect.selectedIndex];
@@ -178,10 +194,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (isBot) allocationSelect.value = '';
         }
     }
-    if (eggSelect) {
-        eggSelect.addEventListener('change', updateEggOptions);
-        updateEggOptions();
-    }
+    if (nestSelect) nestSelect.addEventListener('change', filterEggs);
+    if (eggSelect) eggSelect.addEventListener('change', updateEggOptions);
+    filterEggs();
 });
 </script>
 

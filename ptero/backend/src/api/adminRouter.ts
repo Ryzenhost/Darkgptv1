@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { Request, Response, Router } from 'express';
+import multer from 'multer';
 import { config } from '../config/index';
 import { db } from '../database/connection';
 import { discoverJavaRuntimes } from '../minecraft/java';
@@ -14,6 +15,7 @@ import { invalidateSiteSettingsCache } from './spaRouter';
 import { gravatarUrl } from './transformers';
 
 const router = Router();
+const eggUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 router.use(requireAdmin);
 
 async function isPlayitEnabled(): Promise<boolean> {
@@ -776,7 +778,60 @@ router.get('/nests', async (req: Request, res: Response) => {
     const eggs = await db.query<any>(
         `SELECT e.*, n.name AS nest_name FROM eggs e JOIN nests n ON n.id = e.nest_id ORDER BY n.id ASC, e.id ASC`
     );
-    await renderAdmin(req, res, 'nests', { eggs });
+    const nests = await db.query<any>('SELECT * FROM nests ORDER BY id ASC');
+    await renderAdmin(req, res, 'nests', { eggs, nests });
+});
+
+// Import a standard Pterodactyl Egg JSON into this panel's Nest/Egg tables.
+router.post('/nests/import', eggUpload.single('egg'), async (req: Request, res: Response) => {
+    try {
+        if (!req.file) throw new Error('Choose an Egg JSON file first.');
+        const parsed = JSON.parse(req.file.buffer.toString('utf8'));
+        const a = parsed.attributes || parsed;
+        const name = String(a.name || '').trim();
+        if (!name || !a.startup) throw new Error('Invalid Egg JSON: name and startup are required.');
+        const variables = Array.isArray(a.variables) ? a.variables : [];
+        const config = a.config || {};
+        const configFiles = config.files || {};
+        const configStartup = config.startup || {};
+        const configLogs = config.logs || {};
+        const configStop = String(config.stop || 'stop');
+        const dockerImages = a.docker_images || (a.docker_image ? { Default: a.docker_image } : { Default: 'java:auto' });
+        const requestedNest = String(req.body?.nest_name || a.nest || 'Imported Eggs').trim().slice(0, 100) || 'Imported Eggs';
+        let nest = await db.queryOne<{ id: number }>('SELECT id FROM nests WHERE name = ?', [requestedNest]);
+        if (!nest) {
+            const inserted = await db.execute(
+                'INSERT INTO nests (uuid, author, name, description) VALUES (?, ?, ?, ?)',
+                [crypto.randomUUID(), String(a.author || 'Imported Egg').slice(0, 190), requestedNest, String(a.description || 'Imported Egg collection').slice(0, 1000)]
+            );
+            nest = { id: inserted.insertId };
+        }
+        const startup = String(a.startup).slice(0, 4000);
+        const softwareType = String(a.software_type || (/node|npm/i.test(startup + ' ' + name) ? 'nodejs' : /python|pip/i.test(startup + ' ' + name) ? 'python' : 'custom'));
+        const insertedEgg = await db.execute(
+            `INSERT INTO eggs (uuid, nest_id, author, name, description, features, docker_images, file_denylist, startup, config_files, config_startup, config_logs, config_stop, script_install, software_type)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [crypto.randomUUID(), nest.id, String(a.author || 'Imported Egg').slice(0, 190), name,
+             String(a.description || '').slice(0, 2000), JSON.stringify(a.features || []), JSON.stringify(dockerImages),
+             JSON.stringify(a.file_denylist || []), startup, JSON.stringify(configFiles), JSON.stringify(configStartup),
+             JSON.stringify(configLogs), configStop, JSON.stringify(a.scripts || {}), softwareType]
+        );
+        for (const v of variables) {
+            if (!v || !v.env_variable) continue;
+            await db.execute(
+                `INSERT INTO egg_variables (egg_id, name, description, env_variable, default_value, user_viewable, user_editable, rules)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [insertedEgg.insertId, String(v.name || v.env_variable).slice(0, 190), String(v.description || '').slice(0, 1000),
+                 String(v.env_variable).slice(0, 190), String(v.default_value ?? ''), v.user_viewable === false ? 0 : 1,
+                 v.user_editable === false ? 0 : 1, String(v.rules || 'nullable|string').slice(0, 1000)]
+            );
+        }
+        setFlash(res, 'success', `Egg "${name}" imported into Nest "${requestedNest}". ${softwareType === 'custom' ? 'Note: this panel currently runs custom imported eggs using its Java server path unless a supported runtime type is provided.' : ''}`);
+        res.redirect('/admin/nests');
+    } catch (error) {
+        setFlash(res, 'error', `Egg import failed: ${(error as Error).message}`);
+        res.redirect('/admin/nests');
+    }
 });
 
 export default router;

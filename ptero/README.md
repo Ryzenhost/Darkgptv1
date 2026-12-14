@@ -122,3 +122,13 @@ This build adds a **Discord Bots** nest with two eggs:
 Create a server from **Admin → Servers → Create Server**, choose the **Discord Bots** nest and the desired runtime egg. Bot servers do not require a port allocation. Upload the bot files with File Manager, then start the server. During installation, the panel runs `npm install --omit=dev` when `package.json` exists, or installs Python dependencies from `requirements.txt` into the server's `.python-packages` folder. Console output, start/stop/restart, logs and file management use the existing server interface.
 
 **Host prerequisites:** install Node.js + npm for Node.js bots, and Python 3 + pip for Python bots on the machine running this panel. These bot runtimes are spawned as local host processes by this project; this implementation does not add Docker/container isolation. Do not expose this panel to untrusted users on a shared host without adding OS/container-level isolation and resource enforcement.
+
+## Egg import and Discord bot runtimes
+
+- Open **Admin → Nests** to import an exported Pterodactyl Egg `.json` file (maximum 5 MB).
+- Choose an existing Nest name or enter a new Nest name before importing.
+- On **Admin → Create Server**, choose the Nest first. The Egg list is filtered to that Nest.
+- The built-in **Discord Bots** Nest is seeded with **Node.js Discord Bot** and **Python Discord Bot** Eggs. Select that Nest when creating a bot server.
+- Node.js bots use `index.js` by default and install dependencies from `package.json` with npm. Python bots use `main.py` by default and install dependencies from `requirements.txt` with pip.
+- Upload the bot files in the server File Manager. Set the Egg variable `BOT_FILE` if your entry filename is different.
+- Python and Node.js bot processes run directly under the panel host account in this build; they are not isolated in Docker containers. Only import Egg files from sources you trust. Imported Egg installation scripts are stored as metadata; this panel does not execute arbitrary Pterodactyl installation scripts.
